@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pitstop - 極簡 HTML5 Canvas 專案</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #1a1a1a;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    h1 {
+      margin-bottom: 8px;
+      font-size: 24px;
+      letter-spacing: 1px;
+    }
+    p.instructions {
+      margin-bottom: 16px;
+      font-size: 14px;
+      color: #aaaaaa;
+    }
+    #gameCanvas {
+      background-color: #2b2b2b;
+      border: 3px solid #444;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: block;
+    }
+    .footer {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #777;
+    }
+  </style>
+</head>
+<body>
+  <h1>Pitstop 遊戲專案</h1>
+  <p class="instructions">使用鍵盤左右方向鍵（◀ / ▶）移動綠色方塊</p>
+
+  <!-- 480x640 遊戲畫布 -->
+  <canvas id="gameCanvas" width="480" height="640"></canvas>
+
+  <p class="footer">高中遊戲製作人 第 6 課協作專案 | 組員：31118, 31124</p>
+
+  <!-- 引入主程式模組 -->
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
