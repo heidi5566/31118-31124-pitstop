@@ -9,10 +9,11 @@ export class SkillSystem {
   constructor() {
     this.playerProjectiles = [];
     this.enemyProjectiles = [];
+    this.slimePuddles = [];
     this.effects = [];
     this.floatingTexts = [];
 
-    // 載入專案中的流星火焰貼圖供巫師施法彈道使用
+    // 載入專案中的流星火焰貼圖供巫師/賢者施法彈道使用
     this.meteorImg = new Image();
     this.meteorImg.src = './障礙物1/流星.png';
     this.meteorImg.ready = false;
@@ -22,7 +23,24 @@ export class SkillSystem {
   clearAll() {
     this.playerProjectiles = [];
     this.enemyProjectiles = [];
+    this.slimePuddles = [];
     this.effects = [];
+  }
+
+  /**
+   * 夏季小怪地板黏液障礙物 (接觸扣血與緩速)
+   */
+  spawnSlimePuddle(x, y) {
+    if (this.slimePuddles.length > 10) this.slimePuddles.shift();
+    this.slimePuddles.push({
+      x,
+      y,
+      radiusX: 38,
+      radiusY: 16,
+      life: 5.5,
+      maxLife: 5.5,
+      tickCooldown: 0
+    });
   }
 
   /**
@@ -62,7 +80,8 @@ export class SkillSystem {
       maxLife: 0.18
     });
 
-    // 向右射出的靈氣狐彈 (能打擊空中的老鷹與前方敵人)
+    // 向右射出的靈氣狐彈 (套用月亮女神祝福攻擊力加成，無條件進位取整)
+    const finalBasicDmg = Math.ceil(form.basicDamage * (player.attackMultiplier || 1));
     this.playerProjectiles.push({
       kind: 'basic',
       x: startX,
@@ -72,7 +91,7 @@ export class SkillSystem {
       vy: 0,
       radius: 22,
       laneTolerance: 52,
-      damage: form.basicDamage,
+      damage: finalBasicDmg,
       color: col,
       pierce: 1,
       hitIds: new Set(),
@@ -89,6 +108,7 @@ export class SkillSystem {
     const ox = player.x + 42;
     const oy = player.y;
     const oz = player.jumpZ + 34;
+    const finalSkillDmg = Math.ceil(form.skillDamage * (player.attackMultiplier || 1));
 
     if (player.formIdx === 0) {
       // 1. 幼狐：水攻擊 (靈泉水球 -> 命中爆發水柱與飛濺水花)
@@ -101,7 +121,7 @@ export class SkillSystem {
         vy: 0,
         radius: 30,
         laneTolerance: 62,
-        damage: form.skillDamage,
+        damage: finalSkillDmg,
         color: '#38bdf8',
         pierce: 1,
         hitIds: new Set(),
@@ -119,7 +139,7 @@ export class SkillSystem {
         vy: 0,
         radius: 75,
         laneTolerance: 105,
-        damage: form.skillDamage,
+        damage: finalSkillDmg,
         color: '#67e8f9',
         pierce: 99, // 橫掃群怪
         slowDuration: 2.6,
@@ -151,7 +171,7 @@ export class SkillSystem {
           angle: ang,
           radius: 26,
           laneTolerance: 58,
-          damage: form.skillDamage,
+          damage: finalSkillDmg,
           color: '#93c5fd',
           pierce: 2,
           freezeDuration: 1.15,
@@ -210,7 +230,7 @@ export class SkillSystem {
           vy: offsetY * 0.65,
           radius: 44,
           laneTolerance: 115,
-          damage: form.skillDamage,
+          damage: finalSkillDmg,
           color: '#fde047',
           pierce: 99,
           hitIds: new Set(),
@@ -421,6 +441,29 @@ export class SkillSystem {
       }
     }
 
+    // 2.5 更新夏季小怪吐出的地板黏液 (接觸扣血 + 緩速，跳躍或閃避可越過)
+    for (let i = this.slimePuddles.length - 1; i >= 0; i--) {
+      const sp = this.slimePuddles[i];
+      sp.life -= dt;
+      if (sp.tickCooldown > 0) sp.tickCooldown -= dt;
+
+      const onGround = player.jumpZ < 14 && player.dashTimer <= 0;
+      const inPuddle = Math.abs(player.x - sp.x) < sp.radiusX + 12 && Math.abs(player.y - sp.y) < sp.radiusY + 8;
+      if (onGround && inPuddle) {
+        player.slowTimer = Math.max(player.slowTimer, 1.4);
+        if (sp.tickCooldown <= 0) {
+          sp.tickCooldown = 0.85;
+          if (player.takeDamage(9)) {
+            this.spawnFloatingText(player.x, player.y - 75, '-9 黏液', '#4ade80', 18);
+          }
+        }
+      }
+
+      if (sp.life <= 0) {
+        this.slimePuddles.splice(i, 1);
+      }
+    }
+
     // 3. 更新粒子特效 (控制總數量防止效能下降)
     if (this.effects.length > 160) {
       this.effects.splice(0, this.effects.length - 160);
@@ -451,6 +494,25 @@ export class SkillSystem {
   }
 
   draw(ctx) {
+    // 0. 繪製地板黏液障礙物 (夏季小怪技能)
+    for (const sp of this.slimePuddles) {
+      const alpha = Math.min(1, sp.life / 1.2);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.86;
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 4, sp.radiusX, sp.radiusY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.ellipse(sp.x - 6, sp.y + 1, sp.radiusX * 0.65, sp.radiusY * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 1. 繪製視覺特效 (如天尊光柱、水柱、雪圈)
     for (const ef of this.effects) {
       const ratio = Math.max(0, ef.life / ef.maxLife);
@@ -621,28 +683,28 @@ export class SkillSystem {
       ctx.restore();
     }
 
-    // 3. 繪製敵人投射物
+    // 3. 繪製敵人投射物 (含賢者火攻擊、巫師流星、美魔女法球)
     for (const ep of this.enemyProjectiles) {
       const sy = ep.y - ep.z;
       ctx.save();
-      if (ep.style === 'wizard' && this.meteorImg.ready) {
+      if ((ep.style === 'wizard' || ep.style === 'sage_fire') && this.meteorImg.ready) {
         const frame = Math.floor(ep.anim * 20) % 15;
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(
           this.meteorImg,
           frame * 128, 0, 128, 135,
-          ep.x - 30, sy - 30, 60, 60
+          ep.x - 32, sy - 32, 64, 64
         );
       } else {
-        ctx.shadowColor = ep.style === 'wizard' ? '#ef4444' : '#c084fc';
+        ctx.shadowColor = ep.style === 'sage_fire' ? '#f97316' : ep.style === 'wizard' ? '#ef4444' : '#c084fc';
         ctx.shadowBlur = 12;
-        ctx.fillStyle = ep.style === 'wizard' ? '#ef4444' : '#a855f7';
+        ctx.fillStyle = ep.style === 'sage_fire' ? '#f97316' : ep.style === 'wizard' ? '#ef4444' : '#a855f7';
         ctx.beginPath();
         ctx.arc(ep.x, sy, ep.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#fef08a';
         ctx.beginPath();
-        ctx.arc(ep.x, sy, ep.radius * 0.45, 0, Math.PI * 2);
+        ctx.arc(ep.x, sy, ep.radius * 0.48, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

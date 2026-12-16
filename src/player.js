@@ -3,12 +3,13 @@ import {
   LANE_MIN_Y,
   LANE_MAX_Y,
   DEFAULT_LANE_Y,
-  FOX_FORMS
+  FOX_FORMS,
+  NPC_ASSETS
 } from './config.js';
 import { sfx } from './audio.js';
 
 /**
- * 主角模組：四季狐仙 (幼狐 → 妖狐 → 神狐 → 天尊)
+ * 主角模組：四季狐仙 (幼狐 → 妖狐 → 神狐 → 天尊，結局變身狐妖)
  * 保留原本狐狸角色外觀與動作幀，支援 2.5D 走位、多段跳、壓低閃避、普攻與季節專屬技能
  */
 export class Player {
@@ -23,6 +24,12 @@ export class Player {
       img.onload = () => { img.ready = true; };
       return img;
     });
+
+    // 預載結局變身「狐妖」素材 (311/狐妖.png)
+    this.foxDemonImg = new Image();
+    this.foxDemonImg.src = NPC_ASSETS.foxDemon;
+    this.foxDemonImg.ready = false;
+    this.foxDemonImg.onload = () => { this.foxDemonImg.ready = true; };
 
     this.reset(0);
   }
@@ -41,7 +48,10 @@ export class Player {
 
     this.maxHp = form.maxHp;
     this.hp = form.maxHp;
-    this.displayHp = form.maxHp; // 延遲扣血條緩衝 (如 Mountain Patrol)
+    this.displayHp = form.maxHp;
+    this.attackMultiplier = 1.0; // 月亮女神祝福可永久提升 +10%
+    this.slowTimer = 0;          // 踩到小怪地板黏液時減速
+    this.foxDemonMode = false;   // 冬季破關結局變身為狐妖
 
     // 戰鬥與動作狀態
     this.basicCooldown = 0;
@@ -141,6 +151,7 @@ export class Player {
     if (this.attackAnimTimer > 0) this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
     if (this.hurtFlashTimer > 0) this.hurtFlashTimer = Math.max(0, this.hurtFlashTimer - dt);
     if (this.evolveAuraTimer > 0) this.evolveAuraTimer = Math.max(0, this.evolveAuraTimer - dt);
+    if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
 
     // 更新閃避殘影
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
@@ -191,8 +202,9 @@ export class Player {
         const len = Math.hypot(mx, my);
         mx /= len;
         my /= len;
-        this.x += mx * form.speedX * dt;
-        this.y += my * form.speedY * dt;
+        const slowFactor = this.slowTimer > 0 ? 0.55 : 1.0;
+        this.x += mx * form.speedX * slowFactor * dt;
+        this.y += my * form.speedY * slowFactor * dt;
         this.isMoving = true;
         if (mx > 0.1) this.facingRight = true;
         else if (mx < -0.1 && this.attackAnimTimer <= 0) this.facingRight = false;
@@ -286,6 +298,20 @@ export class Player {
   }
 
   drawSpriteFrame(ctx, x, y, jumpZ, frameIdx, facingRight, alpha = 1) {
+    if (this.foxDemonMode && this.foxDemonImg.ready) {
+      const bob = this.isMoving ? Math.abs(Math.sin(this.animTimer * 9)) * 7 : Math.sin(this.animTimer * 3) * 3;
+      const drawW = 128;
+      const drawH = 168;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y - jumpZ - bob);
+      if (!facingRight) ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.foxDemonImg, -drawW / 2, -drawH + 8, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
     const form = this.getForm();
     const img = this.sprites[this.formIdx];
     const drawW = form.frameWidth * form.renderScale;

@@ -1,5 +1,5 @@
 /**
- * 遊戲全域設定與四季關卡、型態進化、技能資料定義
+ * 遊戲全域設定與四季關卡、型態進化、技能、NPC、道具與成就資料定義
  */
 
 export const CANVAS_WIDTH = 1280;
@@ -9,6 +9,58 @@ export const CANVAS_HEIGHT = 720;
 export const LANE_MIN_Y = 395;
 export const LANE_MAX_Y = 585;
 export const DEFAULT_LANE_Y = 490;
+
+export const NPC_ASSETS = {
+  sage: './assets/npcs/sage.png',
+  moonGoddess: './assets/npcs/moon_goddess.png',
+  witchNpc: './assets/npcs/witch_npc.png',
+  demonLord: './assets/npcs/demon_lord.png',
+  foxDemon: './狐妖.png',
+  herb: './assets/items/herb.png'
+};
+
+export const ACHIEVEMENTS = {
+  GAME_OVER: {
+    id: 'game_over',
+    title: 'game over',
+    subtitle: '於奇遇試煉中敗北，靈力消散……即將返回首頁',
+    icon: '💀',
+    kind: 'ending',
+    duration: 3.4
+  },
+  STEWED: {
+    id: 'stewed',
+    title: '被燉來吃',
+    subtitle: '輕信了魔女的誘惑……狐狸被送進了大鍋！',
+    icon: '🍲',
+    kind: 'ending',
+    duration: 3.6
+  },
+  SOLO_HERO: {
+    id: 'solo',
+    title: '單刀赴會',
+    subtitle: '完成 0 次奇遇互動，憑自身之力獨闖四季試煉！',
+    icon: '🗡️',
+    kind: 'interlude',
+    duration: 3.6
+  },
+  BORROW_STRENGTH: {
+    id: 'borrow',
+    title: '借力使力',
+    subtitle: '完成 1～2 次奇遇互動，善用機緣突破重重試煉！',
+    icon: '🌙',
+    kind: 'interlude',
+    duration: 3.6
+  },
+  FOX_ADVENTURE: {
+    id: 'adventure',
+    title: '狐狸奇遇記',
+    subtitle: '達成全部 3 次季節奇遇互動，書寫完美狐仙傳奇！',
+    icon: '📜',
+    kind: 'interlude',
+    duration: 3.6
+  }
+};
 
 export const FOX_FORMS = [
   {
@@ -78,7 +130,7 @@ export const FOX_FORMS = [
     skillSubtitle: '九尾玄冰・連珠冰錐',
     skillDesc: '朝右方連發五枚高速玄冰錐，貫穿敵陣並觸發冰凍碎冰爆發！',
     skillCooldown: 2.7,
-    skillDamage: 52, // 每根冰錐傷害 (多發命中可高達 150+)
+    skillDamage: 52,
     skillColor: '#93c5fd',
     auraColor: 'rgba(244, 63, 94, 0.35)',
     unlockNote: '九尾神威・高傷穿透冰錐連射'
@@ -116,6 +168,7 @@ export const STAGE_DATA = [
     name: '春之森林',
     subtitle: '花瓣紛飛・初試靈脈',
     bgPath: './春.png',
+    treePath: './assets/trees/spring_tree.png',
     formIdx: 0,
     enemyType: 'mon3',
     enemyName: '青丘小妖 (mon3)',
@@ -127,9 +180,6 @@ export const STAGE_DATA = [
     groundSide: '#3f6212',
     trimColor: '#84cc16',
     waterColor: '#38bdf8',
-    treeCrown: '#f9a8d4',
-    treeCrownAlt: '#4ade80',
-    treeTrunk: '#78350f',
     ambientColor: '#fbcfe8',
     waveCounts: [3, 4, 5]
   },
@@ -139,6 +189,7 @@ export const STAGE_DATA = [
     name: '夏之天空',
     subtitle: '碧空晴嵐・蒼鷹來襲',
     bgPath: './夏.png',
+    treePath: './assets/trees/summer_tree.png',
     formIdx: 1,
     enemyType: 'eagle',
     enemyName: '疾風蒼鷹',
@@ -150,9 +201,6 @@ export const STAGE_DATA = [
     groundSide: '#15803d',
     trimColor: '#4ade80',
     waterColor: '#0ea5e9',
-    treeCrown: '#16a34a',
-    treeCrownAlt: '#22c55e',
-    treeTrunk: '#713f12',
     ambientColor: '#fef08a',
     waveCounts: [3, 4, 5, 6, 7]
   },
@@ -162,6 +210,7 @@ export const STAGE_DATA = [
     name: '秋之秘境',
     subtitle: '楓紅幽林・魔女攔道',
     bgPath: './秋.png',
+    treePath: './assets/trees/autumn_tree.png',
     formIdx: 2,
     enemyType: 'witch',
     enemyName: '幻林美魔女',
@@ -173,9 +222,6 @@ export const STAGE_DATA = [
     groundSide: '#78350f',
     trimColor: '#f59e0b',
     waterColor: '#0369a1',
-    treeCrown: '#ea580c',
-    treeCrownAlt: '#dc2626',
-    treeTrunk: '#451a03',
     ambientColor: '#fb923c',
     waveCounts: [3, 4, 5, 5, 6, 7, 8]
   },
@@ -185,6 +231,7 @@ export const STAGE_DATA = [
     name: '冬之神域',
     subtitle: '極寒聖境・巫師試煉',
     bgPath: './冬.png',
+    treePath: './assets/trees/winter_tree.png',
     formIdx: 3,
     enemyType: 'wizard',
     enemyName: '霜火大巫師',
@@ -196,9 +243,6 @@ export const STAGE_DATA = [
     groundSide: '#334155',
     trimColor: '#38bdf8',
     waterColor: '#0284c7',
-    treeCrown: '#bae6fd',
-    treeCrownAlt: '#e0f2fe',
-    treeTrunk: '#475569',
     ambientColor: '#ffffff',
     waveCounts: [3, 4, 5, 5, 6, 6, 7, 8, 9, 10]
   }

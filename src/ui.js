@@ -1,18 +1,31 @@
-import { CANVAS_WIDTH, CANVAS_HEIGHT, FOX_FORMS, STAGE_DATA } from './config.js';
+import { CANVAS_WIDTH, CANVAS_HEIGHT, FOX_FORMS, NPC_ASSETS } from './config.js';
 
 /**
- * 商業級遊戲 UI 繪製模組 (參考 Mountain Patrol 介面層次與排版)
- * 所有 HUD 皆固定於畫面邊緣，絕不遮擋中央主角與敵人戰鬥舞台
+ * 商業級遊戲 UI 繪製模組 (包含 Mountain Patrol HUD、對話框.jpg 樣式對話、遊戲成就.jpg 樣式成就彈窗、道具顯示與未完待續畫面)
  */
 export class UIRenderer {
   constructor() {
     this.skillButtons = [];
     this.actionRects = {};
+    this.dialogueOptionRects = [];
+
+    this.npcImages = {
+      sage: this.loadImage(NPC_ASSETS.sage),
+      moonGoddess: this.loadImage(NPC_ASSETS.moonGoddess),
+      witchNpc: this.loadImage(NPC_ASSETS.witchNpc),
+      demonLord: this.loadImage(NPC_ASSETS.demonLord),
+      herb: this.loadImage(NPC_ASSETS.herb)
+    };
   }
 
-  /**
-   * 檢測滑鼠點擊位置是否在特定 UI 按鈕上
-   */
+  loadImage(src) {
+    const img = new Image();
+    img.src = src;
+    img.ready = false;
+    img.onload = () => { img.ready = true; };
+    return img;
+  }
+
   hitTestButtons(mx, my) {
     for (const btn of this.skillButtons) {
       if (Math.hypot(mx - btn.cx, my - btn.cy) <= btn.r) {
@@ -27,11 +40,64 @@ export class UIRenderer {
     return null;
   }
 
+  hitTestDialogue(mx, my) {
+    for (const opt of this.dialogueOptionRects) {
+      if (mx >= opt.x && mx <= opt.x + opt.w && my >= opt.y && my <= opt.y + opt.h) {
+        return opt.action;
+      }
+    }
+    return null;
+  }
+
   formatTime(sec) {
     const s = Math.max(0, Math.floor(sec));
     const m = Math.floor(s / 60);
     const rem = s % 60;
     return `${m}:${rem < 10 ? '0' : ''}${rem}`;
+  }
+
+  /**
+   * 繪製站在場景右側的奇遇 NPC (賢者 / 月亮女神 / 魔女 / 魔王)
+   */
+  drawActiveNpc(ctx, waveManager) {
+    const npc = waveManager.activeNpc;
+    if (!npc) return;
+    const img = this.npcImages[npc.key];
+    if (!img || !img.ready) return;
+
+    ctx.save();
+    // 地面陰影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(npc.x, npc.y + 6, 46, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 魔王氣場或月亮女神星輝
+    if (npc.key === 'demonLord') {
+      const grad = ctx.createRadialGradient(npc.x, npc.y - 110, 12, npc.x, npc.y - 110, 130);
+      grad.addColorStop(0, 'rgba(220, 38, 38, 0.35)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(npc.x, npc.y - 110, 130, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const targetH = npc.key === 'demonLord' ? 235 : 185;
+    const targetW = (img.width / img.height) * targetH;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, npc.x - targetW / 2, npc.y - targetH + 8, targetW, targetH);
+
+    // 頭頂名稱標籤
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(npc.x - 48, npc.y - targetH - 26, 96, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = npc.key === 'demonLord' ? '#f87171' : '#fde047';
+    ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
+    ctx.fillText(npc.name, npc.x, npc.y - targetH - 10);
+    ctx.restore();
   }
 
   drawHUD(ctx, waveManager, player, enemyManager) {
@@ -42,12 +108,12 @@ export class UIRenderer {
     ctx.save();
 
     // ====================================================
-    // 1. 左上角：主角狀態卡 (型態、稱號、血條與延遲黃條)
+    // 1. 左上角：主角狀態卡
     // ====================================================
     const cardX = 22;
     const cardY = 18;
-    const cardW = 290;
-    const cardH = 82;
+    const cardW = 295;
+    const cardH = 84;
 
     ctx.fillStyle = 'rgba(13, 19, 26, 0.86)';
     ctx.strokeStyle = 'rgba(212, 175, 55, 0.72)';
@@ -57,14 +123,16 @@ export class UIRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // 型態名稱與數值
+    const displayName = player.foxDemonMode ? '狐妖' : form.name;
+    const displayTitle = player.foxDemonMode ? '妖化覺醒' : form.title;
+
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 17px "Noto Sans TC", sans-serif';
-    ctx.fillText(`${form.name}`, cardX + 16, cardY + 26);
+    ctx.fillText(displayName, cardX + 16, cardY + 26);
 
     ctx.fillStyle = form.skillColor;
     ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
-    ctx.fillText(`【${form.title}】`, cardX + 62, cardY + 25);
+    ctx.fillText(`【${displayTitle}】`, cardX + 62, cardY + 25);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#e2e8f0';
@@ -72,7 +140,6 @@ export class UIRenderer {
     ctx.fillText(`${Math.ceil(player.hp)} / ${player.maxHp}`, cardX + cardW - 16, cardY + 26);
     ctx.textAlign = 'left';
 
-    // 血條槽 (紅血 + 黃色延遲扣血條)
     const barX = cardX + 16;
     const barY = cardY + 36;
     const barW = cardW - 32;
@@ -92,23 +159,56 @@ export class UIRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(barX, barY, barW, barH);
 
-    // 副標：四季狐仙冒險
     ctx.fillStyle = '#94a3b8';
     ctx.font = '12px "Noto Sans TC", sans-serif';
-    ctx.fillText(`四季狐仙進化冒險 · 跳躍 ${form.maxJumps} 段`, cardX + 16, cardY + 69);
+    const atkNote = player.attackMultiplier > 1.01 ? ' ・ 攻擊力 +10%' : '';
+    ctx.fillText(`四季狐仙進化冒險 · 跳躍 ${form.maxJumps} 段${atkNote}`, cardX + 16, cardY + 70);
+
+    // 月亮女神祝福常駐徽章 (左上角血條下方)
+    if (waveManager.hasMoonBlessing) {
+      ctx.fillStyle = 'rgba(13, 19, 26, 0.85)';
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY + cardH + 8, 175, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+      ctx.fillText('🌙 月神祝福：攻擊 +10%', cardX + 12, cardY + cardH + 27);
+    }
 
     // ====================================================
-    // 2. 中上方：當前季節・型態・波數主橫幅 (完全不遮擋戰鬥區)
+    // 2. 中上方：當前季節・型態・波數主橫幅
     // ====================================================
-    const bannerText = `${st.name}｜${form.name}  WAVE ${waveManager.waveIdx + 1} / ${st.totalWaves}`;
+    let bannerText = `${st.name}｜${displayName}  WAVE ${waveManager.waveIdx + 1} / ${st.totalWaves}`;
     let subText = st.subtitle;
     let subColor = '#38bdf8';
-    if (waveManager.state === 'WAVE_ADVANCE') {
+
+    if (waveManager.state === 'EVENT_COMBAT') {
+      if (waveManager.activeEvent === 'sage_battle') {
+        bannerText = `${st.name}｜奇遇對戰：賢者試煉`;
+        subText = `擊敗賢者即可獲得【草藥】！注意躲避賢者的火焰攻擊`;
+        subColor = '#fb923c';
+      } else {
+        bannerText = `${st.name}｜奇遇對戰：尋找草藥`;
+        subText = `消滅吐黏液的小怪，替月亮女神尋回草藥！(閃避綠色黏液)`;
+        subColor = '#4ade80';
+      }
+    } else if (waveManager.state === 'WAVE_ADVANCE') {
       subText = `本波敵人全數擊破！狐狸向右奔馳推進中... (按 F 提前迎戰)`;
       subColor = '#4ade80';
     } else if (waveManager.state === 'COMBAT') {
       subText = `${st.enemyName} 來襲  ・  存活敵人：${aliveCount}  ・  WASD 走位 / J 普攻 / K ${form.skillName}`;
       subColor = '#cbd5e1';
+    } else if (waveManager.state === 'DIALOGUE') {
+      subText = `劇情對話中（請使用滑鼠點擊選項）`;
+      subColor = '#fda4af';
+    } else if (waveManager.state === 'WINTER_ENDING') {
+      bannerText = `冬之神域｜結局終章`;
+      subText = `歷經四季試煉，開啟全新旅程……`;
+      subColor = '#fde047';
     }
 
     ctx.font = 'bold 17px "Noto Sans TC", sans-serif';
@@ -116,7 +216,7 @@ export class UIRenderer {
     ctx.font = '13px "Noto Sans TC", sans-serif';
     const subW = ctx.measureText(subText).width;
 
-    const topBoxW = Math.max(400, titleW + 64, subW + 56);
+    const topBoxW = Math.max(410, titleW + 64, subW + 56);
     const topBoxX = (CANVAS_WIDTH - topBoxW) / 2;
     const topBoxY = 18;
 
@@ -139,7 +239,7 @@ export class UIRenderer {
     ctx.textAlign = 'left';
 
     // ====================================================
-    // 3. 右上角：四季關卡進度菱形 (◆◇◇◇ 1 / 4) 與波數條
+    // 3. 右上角：四季關卡進度菱形 + 持有道具顯示（「目前持有：草藥」）
     // ====================================================
     const progW = 215;
     const progX = CANVAS_WIDTH - progW - 22;
@@ -158,7 +258,6 @@ export class UIRenderer {
     ctx.font = 'bold 17px "Noto Sans TC", sans-serif';
     ctx.fillText(st.name, progX + progW - 16, progY + 26);
 
-    // 4 顆四季進度菱形
     for (let i = 0; i < 4; i++) {
       const dx = progX + 28 + i * 24;
       const dy = progY + 48;
@@ -180,13 +279,43 @@ export class UIRenderer {
     ctx.font = 'bold 14px monospace';
     ctx.fillText(`${waveManager.stageIdx + 1} / 4`, progX + progW - 16, progY + 53);
 
-    // 關卡波數進度條
     const wProg = (waveManager.waveIdx + (waveManager.state === 'WAVE_ADVANCE' ? 1 : 0)) / st.totalWaves;
     ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
     ctx.fillRect(progX + 16, progY + 62, progW - 32, 5);
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(progX + 16, progY + 62, (progW - 32) * Math.min(1, wProg), 5);
     ctx.textAlign = 'left';
+
+    // ★ 道具顯示：獲得草藥後在右上角固定顯示「目前持有：草藥」＋草藥圖示
+    if (waveManager.hasHerb) {
+      const itemW = 215;
+      const itemH = 44;
+      const itemX = progX;
+      const itemY = progY + 84;
+
+      ctx.fillStyle = 'rgba(13, 19, 26, 0.9)';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(itemX, itemY, itemW, itemH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      const herbImg = this.npcImages.herb;
+      if (herbImg && herbImg.ready) {
+        ctx.drawImage(herbImg, itemX + 10, itemY + 6, 32, 32);
+      }
+
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = 'bold 14px "Noto Sans TC", sans-serif';
+      ctx.fillText('目前持有：草藥', itemX + 48, itemY + 27);
+    }
+
+    // 對話或結局時隱藏下方技能按鍵，保持畫面焦點在對話框
+    if (waveManager.state === 'DIALOGUE' || waveManager.state === 'WINTER_ENDING' || waveManager.state === 'TO_BE_CONTINUED' || waveManager.state === 'ACHIEVEMENT_END') {
+      ctx.restore();
+      return;
+    }
 
     // ====================================================
     // 4. 左下角：進化階級與技能圖鑑狀態欄
@@ -203,7 +332,7 @@ export class UIRenderer {
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '11px "Noto Sans TC", sans-serif';
-    ctx.fillText('四季進化傳承（隨關卡自動覺醒）', slotBaseX + 12, slotBaseY + 18);
+    ctx.fillText(`四季進化傳承 ・ 奇遇完成：${waveManager.interactionCount} / 3`, slotBaseX + 12, slotBaseY + 18);
 
     FOX_FORMS.forEach((f, idx) => {
       const bx = slotBaseX + 12 + idx * 72;
@@ -230,7 +359,7 @@ export class UIRenderer {
     ctx.textAlign = 'left';
 
     // ====================================================
-    // 5. 右下角：Mountain Patrol 風格圓形技能按鍵與冷卻讀秒
+    // 5. 右下角：圓形技能按鍵與冷卻讀秒
     // ====================================================
     this.skillButtons = [
       {
@@ -297,7 +426,6 @@ export class UIRenderer {
       ctx.strokeStyle = btn.cd > 0 ? '#475569' : btn.border;
       ctx.stroke();
 
-      // 冷卻扇形陰影
       if (btn.cd > 0 && btn.maxCd > 0) {
         const frac = Math.min(1, btn.cd / btn.maxCd);
         ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
@@ -318,7 +446,6 @@ export class UIRenderer {
         ctx.fillText(btn.icon, btn.cx, btn.cy + 7);
       }
 
-      // 鍵位標籤膠囊
       ctx.fillStyle = '#0f172a';
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 1;
@@ -332,14 +459,12 @@ export class UIRenderer {
       ctx.font = 'bold 10px monospace';
       ctx.fillText(btn.key, btn.cx, btn.cy + btn.r - 1);
 
-      // 技能名稱
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
       ctx.fillText(btn.label, btn.cx, btn.cy + btn.r + 16);
       ctx.restore();
     }
 
-    // 底部中央：存活敵人提示 + Esc 暫停按鈕
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(13, 19, 26, 0.76)';
     ctx.beginPath();
@@ -353,6 +478,220 @@ export class UIRenderer {
       CANVAS_HEIGHT - 25
     );
     ctx.textAlign = 'left';
+
+    ctx.restore();
+  }
+
+  /**
+   * 繪製參考 311/對話框.jpg 樣式的 RPG 對話視窗 (僅支援滑鼠點擊選項)
+   */
+  drawDialogueOverlay(ctx, waveManager, mousePos) {
+    const dlg = waveManager.dialogue;
+    if (!dlg) return;
+
+    ctx.save();
+    this.dialogueOptionRects = [];
+
+    // 對話框本體 (仿 對話框.jpg：半透明深紅紫底色 + 玫瑰粉雙層花紋邊框)
+    const bx = 36;
+    const by = CANVAS_HEIGHT - 224;
+    const bw = CANVAS_WIDTH - 72;
+    const bh = 196;
+
+    const bgGrad = ctx.createLinearGradient(0, by, 0, by + bh);
+    bgGrad.addColorStop(0, 'rgba(34, 12, 22, 0.9)');
+    bgGrad.addColorStop(1, 'rgba(16, 6, 12, 0.96)');
+    ctx.fillStyle = bgGrad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 8);
+    ctx.fill();
+
+    // 玫瑰粉外邊框與內細框
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(bx, by, bw, bh);
+
+    ctx.strokeStyle = 'rgba(253, 164, 175, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 6, by + 6, bw - 12, bh - 12);
+
+    // 右側角色立繪放在對話框之上 (仿 對話框.jpg 女角立繪壓在右側花紋框上的效果)
+    const portrait = this.npcImages[dlg.portraitKey];
+    if (portrait && portrait.ready) {
+      const pH = dlg.portraitKey === 'demonLord' ? 370 : 320;
+      const pW = (portrait.width / portrait.height) * pH;
+      ctx.drawImage(portrait, CANVAS_WIDTH - pW - 44, CANVAS_HEIGHT - pH - 22, pW, pH);
+    }
+
+    // 角落薔薇裝飾點綴 (仿 對話框.jpg 左右下角玫瑰花紋)
+    const drawCornerRose = (cx, cy) => {
+      ctx.save();
+      ctx.fillStyle = '#be123c';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffe4e6';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawCornerRose(bx + 14, by + 14);
+    drawCornerRose(bx + bw - 14, by + 14);
+    drawCornerRose(bx + 14, by + bh - 14);
+    drawCornerRose(bx + bw - 14, by + bh - 14);
+
+    // 說話者銘牌
+    ctx.fillStyle = '#4c0519';
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(bx + 36, by - 20, 170, 34, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe4e6';
+    ctx.font = 'bold 17px "Noto Sans TC", sans-serif';
+    ctx.fillText(dlg.speaker, bx + 121, by + 3);
+
+    // 對話內文 (限制寬度於立繪左側，確保絕不壓到角色立繪)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fff1f2';
+    ctx.font = 'bold 21px "Noto Sans TC", sans-serif';
+    const maxTextW = bw - 350;
+    const words = dlg.text.split('');
+    let line = '';
+    let lineY = by + 56;
+    for (const ch of words) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxTextW) {
+        ctx.fillText(line, bx + 42, lineY);
+        line = ch;
+        lineY += 32;
+      } else {
+        line = test;
+      }
+    }
+    if (line) ctx.fillText(line, bx + 42, lineY);
+
+    // 滑鼠點擊選項按鈕列
+    const optCount = dlg.options ? dlg.options.length : 0;
+    const btnW = optCount === 1 ? 240 : 190;
+    const btnH = 44;
+    const gap = 22;
+    const startX = bx + 42;
+    const btnY = by + bh - 64;
+
+    (dlg.options || []).forEach((opt, idx) => {
+      const ox = startX + idx * (btnW + gap);
+      const isHover = mousePos &&
+        mousePos.x >= ox && mousePos.x <= ox + btnW &&
+        mousePos.y >= btnY && mousePos.y <= btnY + btnH;
+
+      this.dialogueOptionRects.push({ x: ox, y: btnY, w: btnW, h: btnH, action: opt.action });
+
+      ctx.fillStyle = isHover ? '#be123c' : 'rgba(69, 10, 26, 0.92)';
+      ctx.strokeStyle = isHover ? '#fef08a' : '#fda4af';
+      ctx.lineWidth = isHover ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.roundRect(ox, btnY, btnW, btnH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isHover ? '#fef08a' : '#fff1f2';
+      ctx.font = 'bold 17px "Noto Sans TC", sans-serif';
+      ctx.fillText(opt.label, ox + btnW / 2, btnY + 28);
+    });
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(253, 164, 175, 0.85)';
+    ctx.font = '12px "Noto Sans TC", sans-serif';
+    ctx.fillText('🖱️ 請使用滑鼠點擊選項', startX, by + bh - 6);
+
+    ctx.restore();
+  }
+
+  /**
+   * 繪製參考 311/遊戲成就.jpg 樣式的成就橫幅
+   */
+  drawAchievement(ctx, ach) {
+    if (!ach) return;
+
+    ctx.save();
+    if (ach.kind === 'ending') {
+      ctx.fillStyle = 'rgba(4, 8, 15, 0.72)';
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+
+    const aw = 580;
+    const ah = 148;
+    const ax = (CANVAS_WIDTH - aw) / 2;
+    const ay = ach.kind === 'ending' ? (CANVAS_HEIGHT - ah) / 2 : 120;
+
+    // 淡入淡出動畫
+    const elapsed = ach.duration - ach.timer;
+    const alpha = Math.min(1, elapsed * 3.5, ach.timer * 2.5);
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+    // 底圖：仿 遊戲成就.jpg 深青藍漸層底板
+    const bgGrad = ctx.createLinearGradient(ax, ay, ax + aw, ay);
+    bgGrad.addColorStop(0, '#163d4d');
+    bgGrad.addColorStop(0.45, '#1b2b38');
+    bgGrad.addColorStop(1, '#20262e');
+    ctx.fillStyle = bgGrad;
+    ctx.beginPath();
+    ctx.roundRect(ax, ay, aw, ah, 8);
+    ctx.fill();
+
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 左側金色放射光芒
+    const iconCenterX = ax + 78;
+    const iconCenterY = ay + ah / 2;
+    const glowGrad = ctx.createRadialGradient(iconCenterX, iconCenterY, 12, iconCenterX, iconCenterY, 110);
+    glowGrad.addColorStop(0, 'rgba(250, 204, 21, 0.75)');
+    glowGrad.addColorStop(0.55, 'rgba(234, 179, 8, 0.28)');
+    glowGrad.addColorStop(1, 'rgba(234, 179, 8, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(iconCenterX, iconCenterY, 110, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 金色方框圖示格
+    const boxSize = 96;
+    const boxX = iconCenterX - boxSize / 2;
+    const boxY = iconCenterY - boxSize / 2;
+    ctx.fillStyle = '#0c2330';
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 3;
+    ctx.fillRect(boxX, boxY, boxSize, boxSize);
+    ctx.strokeRect(boxX, boxY, boxSize, boxSize);
+
+    ctx.textAlign = 'center';
+    ctx.font = '46px sans-serif';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(ach.icon || '🏆', iconCenterX, iconCenterY + 16);
+
+    // 成就標題與副標題 (仿 遊戲成就.jpg 左對齊排版)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
+    ctx.fillText('🏆 達成成就', ax + 150, ay + 36);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px "Noto Sans TC", sans-serif';
+    ctx.fillText(ach.title, ax + 150, ay + 78);
+
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '16px "Noto Sans TC", sans-serif';
+    ctx.fillText(ach.subtitle, ax + 150, ay + 114);
 
     ctx.restore();
   }
@@ -409,7 +748,31 @@ export class UIRenderer {
   }
 
   /**
-   * 遊戲開局介紹封面 (單頁精簡清晰，介紹操作、四季節進化與技能)
+   * 冬季變身「狐妖」提示橫幅
+   */
+  drawWinterTransformBanner(ctx) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 10, 28, 0.8)';
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(CANVAS_WIDTH / 2 - 260, 130, 520, 96, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fda4af';
+    ctx.font = 'bold 15px "Noto Sans TC", sans-serif';
+    ctx.fillText('✨ 冬之試煉終局・神力蛻變 ✨', CANVAS_WIDTH / 2, 162);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 30px "Noto Sans TC", sans-serif';
+    ctx.fillText('角色變身：【狐妖】現世！', CANVAS_WIDTH / 2, 202);
+    ctx.restore();
+  }
+
+  /**
+   * 遊戲開局介紹封面
    */
   drawIntroOverlay(ctx) {
     ctx.save();
@@ -438,9 +801,8 @@ export class UIRenderer {
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '15px "Noto Sans TC", sans-serif';
-    ctx.fillText('逐波迎戰四季強敵，從幼狐一路突破進化至九天狐仙天尊！', CANVAS_WIDTH / 2, by + 88);
+    ctx.fillText('逐波迎戰四季強敵並邂逅季節奇遇，從幼狐一路突破進化至天尊與狐妖！', CANVAS_WIDTH / 2, by + 88);
 
-    // 雙欄資訊：操作控制 + 四關卡進化路線
     const leftX = bx + 44;
     const rightX = CANVAS_WIDTH / 2 + 18;
     const secY = by + 122;
@@ -448,38 +810,38 @@ export class UIRenderer {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
-    ctx.fillText('🎮 操作與戰鬥指令', leftX, secY);
+    ctx.fillText('🎮 操作與互動方式', leftX, secY);
 
     const controls = [
       '• W / A / S / D（或方向鍵）：2.5D 步道自由走位',
       '• J 鍵：靈狐普攻（朝右發動連擊與靈彈）',
-      '• K 鍵：季節專屬必殺技能（需冷卻，範圍高傷）',
-      '• Space：跳躍（進化後解鎖二段跳 / 三段御雲飛天）',
-      '• L / Shift：壓低身軀疾閃（閃避敵人法球與撲擊）'
+      '• K 鍵：季節專屬技能（水 / 雪 / 冰錐 / 光攻擊）',
+      '• Space：跳躍（可閃過地面黏液，進化解鎖多段跳）',
+      '• L / Shift：壓低身軀疾閃（閃避敵人法球與撲擊）',
+      '• 滑鼠點擊：觸發季節 NPC 對話選項與抉擇'
     ];
-    ctx.font = '14px "Noto Sans TC", sans-serif';
+    ctx.font = '13.5px "Noto Sans TC", sans-serif';
     controls.forEach((line, i) => {
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(line, leftX, secY + 34 + i * 32);
+      ctx.fillText(line, leftX, secY + 32 + i * 30);
     });
 
     ctx.fillStyle = '#fbbf24';
     ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
-    ctx.fillText('🌸 四季試煉與進化路線 (共 25 波)', rightX, secY);
+    ctx.fillText('🌸 四季試煉與奇遇路線 (共 25 波)', rightX, secY);
 
     const stagesInfo = [
-      { text: '1. 春之森林｜幼狐 ➔ 水攻擊（mon3_ani・3 波）', col: '#f9a8d4' },
-      { text: '2. 夏之天空｜妖狐 ➔ 雪攻擊（老鷹・5 波）', col: '#67e8f9' },
-      { text: '3. 秋之秘境｜神狐 ➔ 冰錐攻擊（美魔女・7 波）', col: '#fdba74' },
-      { text: '4. 冬之神域｜天尊 ➔ 光攻擊（巫師・10 波）', col: '#fde047' }
+      { text: '1. 春之森林｜幼狐 ➔ 水攻擊 (3 波) ・ 奇遇：賢者', col: '#f9a8d4' },
+      { text: '2. 夏之天空｜妖狐 ➔ 雪攻擊 (5 波) ・ 奇遇：月亮女神', col: '#67e8f9' },
+      { text: '3. 秋之秘境｜神狐 ➔ 冰錐攻擊 (7 波) ・ 奇遇：魔女', col: '#fdba74' },
+      { text: '4. 冬之神域｜天尊 ➔ 光攻擊 (10 波) ・ 終局：狐妖＆魔王', col: '#fde047' }
     ];
     ctx.font = '14px "Noto Sans TC", sans-serif';
     stagesInfo.forEach((st, i) => {
       ctx.fillStyle = st.col;
-      ctx.fillText(st.text, rightX, secY + 36 + i * 36);
+      ctx.fillText(st.text, rightX, secY + 34 + i * 38);
     });
 
-    // 開始冒險按鈕
     const btnW = 310;
     const btnH = 54;
     const btnX = (CANVAS_WIDTH - btnW) / 2;
@@ -494,13 +856,13 @@ export class UIRenderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 20px "Noto Sans TC", sans-serif';
-    ctx.fillText('▶ 開始巡山試煉 (Enter / 空白鍵)', CANVAS_WIDTH / 2, btnY + 35);
+    ctx.fillText('▶ 開始巡山試煉 (點擊 / Enter)', CANVAS_WIDTH / 2, btnY + 35);
 
     ctx.restore();
   }
 
   /**
-   * Esc 暫停與詳細操作視窗 (參考 Mountain Patrol Esc 視窗)
+   * Esc 暫停視窗
    */
   drawPauseOverlay(ctx, waveManager, player) {
     ctx.save();
@@ -531,7 +893,7 @@ export class UIRenderer {
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = '14px "Noto Sans TC", sans-serif';
-    ctx.fillText(`${st.name} ｜ ${form.name}（WAVE ${waveManager.waveIdx + 1}/${st.totalWaves}）`, bx + 36, by + 80);
+    ctx.fillText(`${st.name} ｜ ${form.name}（WAVE ${waveManager.waveIdx + 1}/${st.totalWaves}）｜ 奇遇完成：${waveManager.interactionCount}/3`, bx + 36, by + 80);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
@@ -552,7 +914,6 @@ export class UIRenderer {
     ctx.fillText(form.skillDesc.slice(0, 22), bx + 440, by + 182);
     ctx.fillText(form.skillDesc.slice(22), bx + 440, by + 206);
 
-    // 按鈕：繼續探索 / 重新挑戰
     const resumeBtn = { x: bx + 36, y: by + bh - 86, w: 230, h: 48 };
     const restartBtn = { x: bx + 290, y: by + bh - 86, w: 230, h: 48 };
     this.actionRects.resume = resumeBtn;
@@ -585,53 +946,65 @@ export class UIRenderer {
   }
 
   /**
-   * 通關勝利結算畫面 (參考 Mountain Patrol 試煉完成結算) 或 陣亡畫面
+   * 冬季魔王退場後的「未完待續」畫面，或一般戰鬥失敗畫面
    */
   drawEndOverlay(ctx, waveManager, player) {
     ctx.save();
     this.actionRects = {};
 
-    ctx.fillStyle = 'rgba(6, 10, 18, 0.84)';
+    const isTBC = waveManager.state === 'TO_BE_CONTINUED';
+    ctx.fillStyle = isTBC ? 'rgba(5, 6, 12, 0.94)' : 'rgba(6, 10, 18, 0.86)';
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    const isVictory = waveManager.state === 'VICTORY';
-    const title = isVictory ? '四季試煉完成・狐神覺醒' : '靈力耗盡・試煉中斷';
-    const titleCol = isVictory ? '#fde047' : '#f87171';
-
     ctx.textAlign = 'center';
-    ctx.fillStyle = titleCol;
-    ctx.font = 'bold 44px "Noto Sans TC", sans-serif';
-    ctx.fillText(title, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 90);
+    if (isTBC) {
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 62px "Noto Sans TC", sans-serif';
+      ctx.fillText('未完待續', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 80);
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '20px "Noto Sans TC", sans-serif';
-    ctx.fillText(
-      `用時 ${this.formatTime(waveManager.totalRunTime)}  ・  擊退 ${waveManager.totalKills} 名敵人`,
-      CANVAS_WIDTH / 2,
-      CANVAS_HEIGHT / 2 - 28
-    );
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'italic 20px serif';
+      ctx.fillText('To Be Continued...', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 36);
 
-    const form = player.getForm();
-    const st = waveManager.getCurrentStage();
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '18px "Noto Sans TC", sans-serif';
-    ctx.fillText(
-      `最終型態：${form.name}【${form.title}】  ・  到達關卡：${st.name} (第 ${waveManager.waveIdx + 1}/${st.totalWaves} 波)  ・  承受傷害 ${waveManager.totalDamageTaken}`,
-      CANVAS_WIDTH / 2,
-      CANVAS_HEIGHT / 2 + 12
-    );
+      const endingTitle =
+        waveManager.interactionCount === 0
+          ? '單刀赴會'
+          : waveManager.interactionCount <= 2
+            ? '借力使力'
+            : '狐狸奇遇記';
 
-    if (isVictory) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '19px "Noto Sans TC", sans-serif';
+      ctx.fillText(
+        `用時 ${this.formatTime(waveManager.totalRunTime)}  ・  擊退 ${waveManager.totalKills} 名敵人  ・  奇遇完成 ${waveManager.interactionCount} / 3 次`,
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2 + 16
+      );
+
       ctx.fillStyle = '#67e8f9';
-      ctx.font = '16px "Noto Sans TC", sans-serif';
-      ctx.fillText('經歷春夏秋冬 25 波試煉，幼狐終成九天狐仙天尊！', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 50);
+      ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+      ctx.fillText(`結算成就：【${endingTitle}】`, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 52);
+    } else {
+      ctx.fillStyle = '#f87171';
+      ctx.font = 'bold 44px "Noto Sans TC", sans-serif';
+      ctx.fillText('靈力耗盡・試煉中斷', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 70);
+
+      const form = player.getForm();
+      const st = waveManager.getCurrentStage();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '18px "Noto Sans TC", sans-serif';
+      ctx.fillText(
+        `到達關卡：${st.name} (第 ${waveManager.waveIdx + 1}/${st.totalWaves} 波)  ・  型態：${form.name}  ・  擊退 ${waveManager.totalKills} 名敵人`,
+        CANVAS_WIDTH / 2,
+        CANVAS_HEIGHT / 2
+      );
     }
 
     const btnW = 300;
     const btnH = 54;
     const btnX = (CANVAS_WIDTH - btnW) / 2;
-    const btnY = CANVAS_HEIGHT / 2 + 88;
-    this.actionRects.restart = { x: btnX, y: btnY, w: btnW, h: btnH };
+    const btnY = CANVAS_HEIGHT / 2 + 96;
+    this.actionRects.home = { x: btnX, y: btnY, w: btnW, h: btnH };
 
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = '#d4af37';
@@ -643,7 +1016,7 @@ export class UIRenderer {
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
-    ctx.fillText('再次出發 · Enter / R', CANVAS_WIDTH / 2, btnY + 34);
+    ctx.fillText(isTBC ? '回到首頁 · Enter / R' : '重新出發 · Enter / R', CANVAS_WIDTH / 2, btnY + 34);
 
     ctx.restore();
   }

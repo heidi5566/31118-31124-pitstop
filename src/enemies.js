@@ -27,6 +27,28 @@ class Enemy {
       this.hitHeight = 64;
       this.dieDuration = 0.65;
       this.isRanged = false;
+    } else if (type === 'sage') {
+      // 春季奇遇 BOSS：賢者（普通遠程「火攻擊」）
+      this.maxHp = 210;
+      this.speed = 110;
+      this.damage = 16;
+      this.attackRange = 640;
+      this.attackCooldownMax = 1.95;
+      this.hitRadius = 38;
+      this.hitHeight = 148;
+      this.dieDuration = 0.75;
+      this.isRanged = true;
+    } else if (type === 'slime') {
+      // 夏季奇遇敵人：小怪（會在地板吐出黏液）
+      this.maxHp = 95;
+      this.speed = 145;
+      this.damage = 11;
+      this.attackRange = 780;
+      this.attackCooldownMax = 2.0;
+      this.hitRadius = 32;
+      this.hitHeight = 64;
+      this.dieDuration = 0.65;
+      this.isRanged = false;
     } else if (type === 'eagle') {
       this.maxHp = Math.round(78 * waveScale);
       this.speed = 155 + waveIndex * 10;
@@ -68,7 +90,7 @@ class Enemy {
     this.state = 'enter';
     this.stateTimer = 0;
     this.animTimer = Math.random() * 2;
-    this.attackCooldown = 0.5 + Math.random() * 0.9;
+    this.attackCooldown = type === 'slime' ? (0.35 + Math.random() * 0.45) : (0.5 + Math.random() * 0.9);
     this.hasStruckInSwing = false;
 
     // 異常狀態 (雪攻擊緩速、冰錐冰凍)
@@ -184,11 +206,12 @@ class Enemy {
         this.hasStruckInSwing = true;
 
         if (this.isRanged) {
-          // 美魔女 / 巫師：發射遠程法球向左飛向主角
+          // 賢者火攻擊 / 美魔女 / 巫師：發射遠程法球向左飛向主角
           const aimDx = player.x - (this.x - 24);
           const aimDy = player.y - this.y;
           const len = Math.hypot(aimDx, aimDy) || 1;
-          const projSpeed = this.type === 'wizard' ? 410 : 355;
+          const projSpeed = this.type === 'wizard' ? 410 : this.type === 'sage' ? 390 : 355;
+          const style = this.type === 'sage' ? 'sage_fire' : this.type;
           skillSystem.spawnEnemyProjectile(
             this.x - 28,
             this.y,
@@ -196,8 +219,20 @@ class Enemy {
             (aimDx / len) * projSpeed,
             (aimDy / len) * projSpeed * 0.75,
             this.damage,
-            this.type
+            style
           );
+        } else if (this.type === 'slime') {
+          // 夏季小怪技能：往地板吐出黏液障礙物（接觸扣血與緩速）
+          const targetX = Math.max(120, Math.min(CANVAS_WIDTH - 120, (this.x + player.x) * 0.5));
+          const targetY = Math.max(LANE_MIN_Y + 12, Math.min(LANE_MAX_Y - 12, player.y + (Math.random() - 0.5) * 32));
+          skillSystem.spawnSlimePuddle(targetX, targetY);
+          const hitDistX = Math.abs(this.x - player.x);
+          const hitDistY = Math.abs(this.y - player.y);
+          if (hitDistX < 75 && hitDistY < 45 && player.jumpZ < 50) {
+            if (player.takeDamage(this.damage)) {
+              skillSystem.spawnFloatingText(player.x, player.y - player.jumpZ - 85, `-${this.damage}`, '#ef4444', 22);
+            }
+          }
         } else {
           // 近戰突襲 (mon3 / 老鷹)
           const hitDistX = Math.abs(this.x - player.x);
@@ -247,7 +282,7 @@ class Enemy {
         this.y += Math.sign(dyToPlayer) * moveSpeed * 0.72 * dt;
       }
 
-      if (this.attackCooldown <= 0 && dist2D <= this.attackRange + 24 && Math.abs(dyToPlayer) < 38) {
+      if (this.attackCooldown <= 0 && dist2D <= this.attackRange + 24 && Math.abs(dyToPlayer) < (this.type === 'slime' ? 95 : 38)) {
         this.state = 'windup';
         this.stateTimer = 0.42;
       }
@@ -283,6 +318,10 @@ export class EnemyManager {
       mon3Idle: this.loadImage('./assets/enemies/mon3_idle.png'),
       mon3Attack: this.loadImage('./assets/enemies/mon3_attack.png'),
       mon3Die: this.loadImage('./assets/enemies/mon3_die.png'),
+      slimeIdle: this.loadImage('./assets/enemies/slime_idle.png'),
+      slimeAttack: this.loadImage('./assets/enemies/slime_attack.png'),
+      slimeDie: this.loadImage('./assets/enemies/slime_die.png'),
+      sage: this.loadImage('./assets/npcs/sage.png'),
       eagle: this.loadImage('./assets/eagle_flying.png'),
       witchDark: this.loadImage('./美魔女/PNG/48x64/mage-dark.png'),
       witchLight: this.loadImage('./美魔女/PNG/48x64/mage-light.png'),
@@ -306,6 +345,22 @@ export class EnemyManager {
       const spawnY = LANE_MIN_Y + 24 + laneRatio * (LANE_MAX_Y - LANE_MIN_Y - 48) + (Math.random() - 0.5) * 20;
       const isElite = (waveIndex >= 4 && i === count - 1);
       this.enemies.push(new Enemy(type, spawnX, Math.max(LANE_MIN_Y, Math.min(LANE_MAX_Y, spawnY)), waveIndex, isElite));
+    }
+  }
+
+  spawnBossSage() {
+    this.clearAll();
+    const sage = new Enemy('sage', 920, (LANE_MIN_Y + LANE_MAX_Y) / 2, 1, false);
+    sage.enteredArena = true;
+    sage.state = 'chase';
+    this.enemies.push(sage);
+  }
+
+  spawnSlimePack() {
+    this.clearAll();
+    for (let i = 0; i < 3; i++) {
+      const sy = LANE_MIN_Y + 38 + i * 62;
+      this.enemies.push(new Enemy('slime', 980 + i * 85, sy, 1, false));
     }
   }
 
@@ -406,8 +461,10 @@ export class EnemyManager {
     const scale = e.isElite ? 1.25 : 1.0;
     ctx.scale(scale, scale);
 
-    if (e.type === 'mon3') {
-      this.drawMon3(ctx, e);
+    if (e.type === 'mon3' || e.type === 'slime') {
+      this.drawMon3OrSlime(ctx, e);
+    } else if (e.type === 'sage') {
+      this.drawSage(ctx, e);
     } else if (e.type === 'eagle') {
       this.drawEagle(ctx, e);
     } else if (e.type === 'witch') {
@@ -448,36 +505,52 @@ export class EnemyManager {
     ctx.restore();
   }
 
-  drawMon3(ctx, e) {
-    // mon3 原始圖片面朝右，水平翻轉使其面向左方主角
+  drawMon3OrSlime(ctx, e) {
+    // mon3 / slime 原始圖片面朝右，水平翻轉使其面向左方主角
     ctx.scale(-1, 1);
     const size = 82;
+    const isSlime = e.type === 'slime';
+    const idleImg = isSlime ? this.assets.slimeIdle : this.assets.mon3Idle;
+    const atkImg = isSlime ? this.assets.slimeAttack : this.assets.mon3Attack;
+    const dieImg = isSlime ? this.assets.slimeDie : this.assets.mon3Die;
 
     if (e.state === 'dying') {
-      const img = this.assets.mon3Die;
-      if (img.ready) {
+      if (dieImg.ready) {
         const progress = 1 - Math.max(0, e.stateTimer / e.dieDuration);
         const frame = Math.min(10, Math.floor(progress * 11));
-        ctx.drawImage(img, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
+        ctx.drawImage(dieImg, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
       }
     } else if (e.state === 'hurt') {
-      const img = this.assets.mon3Die;
-      if (img.ready) {
+      if (dieImg.ready) {
         const frame = 1 + (Math.floor(e.animTimer * 14) % 2);
-        ctx.drawImage(img, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
+        ctx.drawImage(dieImg, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
       }
     } else if (e.state === 'attack' || e.state === 'windup') {
-      const img = this.assets.mon3Attack;
-      if (img.ready) {
+      if (atkImg.ready) {
         const frame = Math.floor(e.animTimer * 12) % 5;
-        ctx.drawImage(img, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
+        ctx.drawImage(atkImg, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
       }
     } else {
-      const img = this.assets.mon3Idle;
-      if (img.ready) {
+      if (idleImg.ready) {
         const frame = Math.floor(e.animTimer * 9) % 5;
-        ctx.drawImage(img, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
+        ctx.drawImage(idleImg, frame * 64, 0, 64, 64, -size / 2, -size + 10, size, size);
       }
+    }
+  }
+
+  drawSage(ctx, e) {
+    const img = this.assets.sage;
+    const bob = Math.sin(e.animTimer * 3.5) * 4;
+    if (img.ready) {
+      const h = 156;
+      const w = (img.width / img.height) * h;
+      ctx.drawImage(img, -w / 2, -h + 8 + bob, w, h);
+    }
+    if (e.state === 'windup' || e.state === 'attack') {
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.65)';
+      ctx.beginPath();
+      ctx.arc(-26, -78 + bob, 16 + Math.sin(e.animTimer * 24) * 4, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
