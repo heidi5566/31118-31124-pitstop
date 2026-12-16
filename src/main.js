@@ -1,53 +1,219 @@
+import { CANVAS_WIDTH, CANVAS_HEIGHT } from './config.js';
+import { SceneManager } from './scene.js';
 import { Player } from './player.js';
+import { EnemyManager } from './enemies.js';
+import { SkillSystem } from './skills.js';
+import { WaveManager } from './waveManager.js';
+import { UIRenderer } from './ui.js';
+import { sfx } from './audio.js';
 
-// ==========================================
-// 【組員模組預留引入區塊】
-// 範例：
-// import { ObstacleManager } from './obstacles.js'; // 障礙物管理
-// import { ScoreBoard } from './score.js';          // 計分板
-// import { SoundEffect } from './audio.js';         // 音效管理
-// ==========================================
-
-// 初始化 Canvas
+/**
+ * 遊戲主入口與核心循環 (Game Loop)
+ * 整合場景、主角進化、2.5D 深度排序、敵人波數系統、技能與 UI
+ */
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
-// 實例化玩家綠色方塊
-const player = new Player(canvas.width, canvas.height);
+const sceneManager = new SceneManager();
+const player = new Player();
+const enemyManager = new EnemyManager();
+const skillSystem = new SkillSystem();
+const waveManager = new WaveManager(player, enemyManager, sceneManager, skillSystem);
+const ui = new UIRenderer();
 
-// ==========================================
-// 【組員模組實例化預留區塊】
-// const obstacles = new ObstacleManager(canvas.width, canvas.height);
-// const score = new ScoreBoard();
-// ==========================================
-
-// 鍵盤輸入監聽
 const keys = {};
+let isPaused = false;
+
+function handleBasicAttack() {
+  if (waveManager.state === 'COMBAT' && !isPaused && player.canBasicAttack()) {
+    player.triggerBasicAttack();
+    skillSystem.castBasicAttack(player);
+  }
+}
+
+function handleSpecialSkill() {
+  if (waveManager.state === 'COMBAT' && !isPaused && player.canUseSkill()) {
+    player.triggerSkill();
+    skillSystem.castSpecialSkill(player);
+  }
+}
+
+function handleJump() {
+  if (waveManager.state === 'COMBAT' && !isPaused) {
+    player.tryJump();
+  }
+}
+
+function handleDash() {
+  if (waveManager.state === 'COMBAT' && !isPaused) {
+    player.tryDash(keys);
+  }
+}
 
 window.addEventListener('keydown', (e) => {
+  sfx.ensure();
+
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+    e.preventDefault();
+  }
+
+  // Esc 切換暫停選單
+  if (e.code === 'Escape') {
+    if (waveManager.state === 'COMBAT' || waveManager.state === 'WAVE_ADVANCE') {
+      isPaused = !isPaused;
+    }
+    return;
+  }
+
+  // 介紹畫面開始
+  if (waveManager.state === 'INTRO') {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      waveManager.startNewGame();
+    }
+    return;
+  }
+
+  // 暫停畫面快速重開
+  if (isPaused) {
+    if (e.code === 'KeyR') {
+      isPaused = false;
+      waveManager.startNewGame();
+    }
+    return;
+  }
+
+  // 勝利或陣亡畫面重開
+  if (waveManager.state === 'VICTORY' || waveManager.state === 'GAMEOVER') {
+    if (e.code === 'Enter' || e.code === 'KeyR') {
+      waveManager.startNewGame();
+    }
+    return;
+  }
+
+  // 防止長按重複觸發跳躍/閃避/技能 (普攻允許長按連擊)
+  const isRepeat = !!keys[e.code];
   keys[e.code] = true;
+
+  if (!isRepeat) {
+    if (e.code === 'Space') handleJump();
+    else if (e.code === 'KeyJ') handleBasicAttack();
+    else if (e.code === 'KeyK' || e.code === 'KeyE') handleSpecialSkill();
+    else if (e.code === 'KeyL' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') handleDash();
+  }
 });
 
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
 });
 
-// 遊戲主循環 (Game Loop)
-function gameLoop() {
-  // 1. 清除畫布
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+// 滑鼠點擊支援：開始、暫停選單、結算重試、以及右下角圓形技能按鍵
+canvas.addEventListener('mousedown', (e) => {
+  sfx.ensure();
+  const rect = canvas.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * CANVAS_WIDTH;
+  const my = ((e.clientY - rect.top) / rect.height) * CANVAS_HEIGHT;
 
-  // 2. 邏輯更新 (Update)
-  player.update(keys);
-  // 【組員更新邏輯預留】：例如 obstacles.update(); score.update();
+  if (waveManager.state === 'INTRO') {
+    if (ui.hitTestButtons(mx, my) === 'start' || true) {
+      waveManager.startNewGame();
+    }
+    return;
+  }
 
-  // 3. 畫面繪製 (Render)
-  player.draw(ctx);
-  // 【組員繪製邏輯預留】：例如 obstacles.draw(ctx); score.draw(ctx);
+  if (isPaused) {
+    const hit = ui.hitTestButtons(mx, my);
+    if (hit === 'resume') isPaused = false;
+    else if (hit === 'restart') {
+      isPaused = false;
+      waveManager.startNewGame();
+    }
+    return;
+  }
 
-  // 4. 循環呼叫下一幀
+  if (waveManager.state === 'VICTORY' || waveManager.state === 'GAMEOVER') {
+    const hit = ui.hitTestButtons(mx, my);
+    if (hit === 'restart') {
+      waveManager.startNewGame();
+    }
+    return;
+  }
+
+  const hitBtn = ui.hitTestButtons(mx, my);
+  if (hitBtn === 'basic') handleBasicAttack();
+  else if (hitBtn === 'skill') handleSpecialSkill();
+  else if (hitBtn === 'jump') handleJump();
+  else if (hitBtn === 'dash') handleDash();
+  else if (e.button === 0) handleBasicAttack();
+});
+
+// 2.5D 景深繪製排序 (依地面 Y 座標由遠到近繪製)
+function renderActorsDepthSorted(ctx) {
+  const renderList = [
+    { y: player.y, draw: () => player.draw(ctx) },
+    ...enemyManager.enemies.map((e) => ({
+      y: e.y + (e.type === 'eagle' ? 12 : 0),
+      draw: () => enemyManager.drawEnemy(ctx, e)
+    }))
+  ];
+
+  renderList.sort((a, b) => a.y - b.y);
+  for (const item of renderList) {
+    item.draw();
+  }
+}
+
+let lastTime = performance.now();
+
+function gameLoop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  // 支援按住 J 鍵連續普攻 (如 Mountain Patrol 按住 J 連斬)
+  if (!isPaused && waveManager.state === 'COMBAT' && keys['KeyJ']) {
+    handleBasicAttack();
+  }
+
+  // 1. 更新邏輯
+  waveManager.update(dt, keys, isPaused);
+
+  // 2. 繪製背景與 2.5D 舞台
+  ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  sceneManager.drawBackground(ctx);
+
+  // 3. 2.5D 深度排序繪製主角與敵人
+  renderActorsDepthSorted(ctx);
+
+  // 4. 繪製技能彈道、命中特效與飄浮傷害數字
+  skillSystem.draw(ctx);
+
+  // 5. 繪製飄落前景粒子 (櫻花 / 日光微風 / 楓葉 / 暴風雪)
+  sceneManager.drawForegroundParticles(ctx);
+
+  // 6. 繪製 HUD 與狀態覆蓋畫面
+  ui.drawHUD(ctx, waveManager, player, enemyManager);
+
+  if (waveManager.state === 'STAGE_TRANSITION') {
+    ui.drawStageTransition(ctx, waveManager);
+  } else if (waveManager.state === 'INTRO') {
+    ui.drawIntroOverlay(ctx);
+  } else if (waveManager.state === 'VICTORY' || waveManager.state === 'GAMEOVER') {
+    ui.drawEndOverlay(ctx, waveManager, player);
+  }
+
+  if (isPaused && (waveManager.state === 'COMBAT' || waveManager.state === 'WAVE_ADVANCE')) {
+    ui.drawPauseOverlay(ctx, waveManager, player);
+  }
+
   requestAnimationFrame(gameLoop);
 }
 
-// 啟動遊戲循環
+// 供本地測試與除錯查閱狀態的唯讀介面
+window.__FOX_GAME__ = {
+  waveManager,
+  player,
+  enemyManager,
+  sceneManager,
+  skillSystem
+};
+
 requestAnimationFrame(gameLoop);
