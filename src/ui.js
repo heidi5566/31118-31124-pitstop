@@ -518,9 +518,24 @@ export class UIRenderer {
     // 右側角色立繪放在對話框之上 (仿 對話框.jpg 女角立繪壓在右側花紋框上的效果)
     const portrait = this.npcImages[dlg.portraitKey];
     if (portrait && portrait.ready) {
-      const pH = dlg.portraitKey === 'demonLord' ? 370 : 320;
-      const pW = (portrait.width / portrait.height) * pH;
-      ctx.drawImage(portrait, CANVAS_WIDTH - pW - 44, CANVAS_HEIGHT - pH - 22, pW, pH);
+      if (dlg.portraitKey === 'herb') {
+        const pH = 190;
+        const pW = (portrait.width / portrait.height) * pH;
+        const px = CANVAS_WIDTH - pW - 86;
+        const py = CANVAS_HEIGHT - pH - 42;
+        const aura = ctx.createRadialGradient(px + pW / 2, py + pH / 2, 16, px + pW / 2, py + pH / 2, 120);
+        aura.addColorStop(0, 'rgba(74, 222, 128, 0.45)');
+        aura.addColorStop(1, 'rgba(74, 222, 128, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(px + pW / 2, py + pH / 2, 120, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(portrait, px, py, pW, pH);
+      } else {
+        const pH = dlg.portraitKey === 'demonLord' ? 370 : 320;
+        const pW = (portrait.width / portrait.height) * pH;
+        ctx.drawImage(portrait, CANVAS_WIDTH - pW - 44, CANVAS_HEIGHT - pH - 22, pW, pH);
+      }
     }
 
     // 角落薔薇裝飾點綴 (仿 對話框.jpg 左右下角玫瑰花紋)

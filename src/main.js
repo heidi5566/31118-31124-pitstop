@@ -272,7 +272,8 @@ window.__FOX_GAME__ = {
   enemyManager,
   sceneManager,
   skillSystem,
-  ui
+  ui,
+  sfx
 };
 
 requestAnimationFrame(gameLoop);

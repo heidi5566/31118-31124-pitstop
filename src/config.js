@@ -4,11 +4,17 @@
 
 export const CANVAS_WIDTH = 1280;
 export const CANVAS_HEIGHT = 720;
+export const INITIAL_MAX_HP = 180;
 
 // 2.5D 戰鬥步道的可移動 Z 軸 (螢幕 Y 軸) 範圍
 export const LANE_MIN_Y = 395;
 export const LANE_MAX_Y = 585;
 export const DEFAULT_LANE_Y = 490;
+
+export const BGM_ASSETS = {
+  springSummer: './春夏音樂.mp3',
+  autumnWinter: './秋冬音樂.mp3'
+};
 
 export const NPC_ASSETS = {
   sage: './assets/npcs/sage.png',
@@ -72,7 +78,7 @@ export const FOX_FORMS = [
     frameWidth: 116,
     frameHeight: 96,
     renderScale: 1.35,
-    maxHp: 120,
+    maxHp: 180,
     speedX: 340,
     speedY: 220,
     jumpVel: 620,
@@ -96,7 +102,7 @@ export const FOX_FORMS = [
     frameWidth: 116,
     frameHeight: 96,
     renderScale: 1.48,
-    maxHp: 150,
+    maxHp: 180,
     speedX: 380,
     speedY: 245,
     jumpVel: 660,
@@ -120,7 +126,7 @@ export const FOX_FORMS = [
     frameWidth: 176,
     frameHeight: 144,
     renderScale: 1.18,
-    maxHp: 185,
+    maxHp: 180,
     speedX: 410,
     speedY: 265,
     jumpVel: 690,
@@ -144,7 +150,7 @@ export const FOX_FORMS = [
     frameWidth: 180,
     frameHeight: 176,
     renderScale: 1.08,
-    maxHp: 230,
+    maxHp: 180,
     speedX: 440,
     speedY: 290,
     jumpVel: 720,

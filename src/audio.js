@@ -1,14 +1,68 @@
+import { BGM_ASSETS } from './config.js';
+
 /**
- * 原生 Web Audio 音效合成系統 (無需外部音檔)
+ * 原生 Web Audio 音效合成 + 四季背景音樂系統
  */
 class SoundSystem {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.bgmTracks = {};
+    this.desiredBgmKey = null;
+    this.currentBgmKey = null;
+  }
+
+  getBgmTrack(key) {
+    if (!this.bgmTracks[key] && typeof Audio !== 'undefined') {
+      const audio = new Audio(BGM_ASSETS[key]);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0.36;
+      this.bgmTracks[key] = audio;
+    }
+    return this.bgmTracks[key] || null;
+  }
+
+  tryResumeDesiredBgm() {
+    if (this.muted || !this.desiredBgmKey) return;
+    const track = this.getBgmTrack(this.desiredBgmKey);
+    if (track && track.paused) {
+      track.play().catch(() => {});
+    }
+  }
+
+  /**
+   * 依關卡切換背景音樂：春夏 (0,1) -> 春夏音樂；秋冬 (2,3) -> 秋冬音樂
+   */
+  setSeasonBgm(stageIdx) {
+    const targetKey = stageIdx <= 1 ? 'springSummer' : 'autumnWinter';
+    const switching = this.currentBgmKey && this.currentBgmKey !== targetKey;
+    if (switching) {
+      const prev = this.bgmTracks[this.currentBgmKey];
+      if (prev) {
+        prev.pause();
+        prev.currentTime = 0;
+      }
+    }
+    this.desiredBgmKey = targetKey;
+    this.currentBgmKey = targetKey;
+    this.tryResumeDesiredBgm();
+  }
+
+  stopBgm() {
+    this.desiredBgmKey = null;
+    this.currentBgmKey = null;
+    Object.values(this.bgmTracks).forEach((track) => {
+      if (track) {
+        track.pause();
+        track.currentTime = 0;
+      }
+    });
   }
 
   ensure() {
     if (this.muted) return null;
+    this.tryResumeDesiredBgm();
     try {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;

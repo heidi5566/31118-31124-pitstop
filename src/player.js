@@ -1,5 +1,6 @@
 import {
   CANVAS_WIDTH,
+  INITIAL_MAX_HP,
   LANE_MIN_Y,
   LANE_MAX_Y,
   DEFAULT_LANE_Y,
@@ -46,9 +47,9 @@ export class Player {
     this.jumpCount = 0;
     this.facingRight = true;
 
-    this.maxHp = form.maxHp;
-    this.hp = form.maxHp;
-    this.displayHp = form.maxHp;
+    this.maxHp = INITIAL_MAX_HP;
+    this.hp = INITIAL_MAX_HP;
+    this.displayHp = INITIAL_MAX_HP;
     this.attackMultiplier = 1.0; // 月亮女神祝福可永久提升 +10%
     this.slowTimer = 0;          // 踩到小怪地板黏液時減速
     this.foxDemonMode = false;   // 冬季破關結局變身為狐妖
@@ -76,15 +77,11 @@ export class Player {
   }
 
   /**
-   * 進化至指定型態 (0..3)，並回復滿血量與觸發進化光芒
+   * 進化至指定型態 (0..3)，保留當前剩餘血量（由初始 180 持續扣減）並觸發進化光芒
    */
   evolveTo(nextFormIdx) {
     const clamped = Math.max(0, Math.min(FOX_FORMS.length - 1, nextFormIdx));
     this.formIdx = clamped;
-    const form = this.getForm();
-    this.maxHp = form.maxHp;
-    this.hp = form.maxHp;
-    this.displayHp = form.maxHp;
     this.skillCooldown = 0;
     this.basicCooldown = 0;
     this.jumpCount = 0;
@@ -305,7 +302,8 @@ export class Player {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(x, y - jumpZ - bob);
-      if (!facingRight) ctx.scale(-1, 1);
+      // 狐妖.png 原圖面向左方，向右行進時需水平鏡像使其面向右方與行進方向一致
+      if (facingRight) ctx.scale(-1, 1);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.foxDemonImg, -drawW / 2, -drawH + 8, drawW, drawH);
       ctx.restore();

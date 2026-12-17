@@ -67,6 +67,7 @@ export class WaveManager {
     this.sceneManager.cameraX = 0;
     this.player.reset(0);
     this.state = 'INTRO';
+    sfx.stopBgm();
   }
 
   startNewGame() {
@@ -94,6 +95,7 @@ export class WaveManager {
 
     this.state = 'COMBAT';
     this.spawnCurrentWave();
+    sfx.setSeasonBgm(0);
   }
 
   spawnCurrentWave() {
@@ -151,6 +153,26 @@ export class WaveManager {
         ]
       };
     }
+  }
+
+  /**
+   * 第 4 關（冬之神域）開局若持有草藥，詢問是否恢復至全滿血量
+   */
+  startWinterHerbPrompt() {
+    this.skillSystem.clearAll();
+    this.player.isMoving = false;
+    this.player.facingRight = true;
+    this.activeNpc = null;
+    this.state = 'DIALOGUE';
+    this.dialogue = {
+      speaker: '冬之試煉・草藥',
+      portraitKey: 'herb',
+      text: `踏入最終【冬之神域】前，行囊中仍保有珍貴的【草藥】（目前血量 ${Math.ceil(this.player.hp)} / ${this.player.maxHp}），是否使用草藥將血量恢復至全滿？`,
+      options: [
+        { label: '是（恢復全滿）', action: 'winter_use_herb_yes' },
+        { label: '否（保留草藥）', action: 'winter_use_herb_no' }
+      ]
+    };
   }
 
   /**
@@ -270,6 +292,24 @@ export class WaveManager {
       this.dialogue = null;
       this.endingStep = 4;
       this.state = 'TO_BE_CONTINUED';
+      return;
+    }
+
+    // --- 第 4 關開局草藥恢復血量詢問 ---
+    if (action === 'winter_use_herb_yes') {
+      this.player.hp = this.player.maxHp;
+      this.player.displayHp = this.player.maxHp;
+      this.hasHerb = false;
+      this.dialogue = null;
+      sfx.playEvolve();
+      this.state = 'COMBAT';
+      this.spawnCurrentWave();
+      return;
+    }
+    if (action === 'winter_use_herb_no') {
+      this.dialogue = null;
+      this.state = 'COMBAT';
+      this.spawnCurrentWave();
     }
   }
 
@@ -282,6 +322,7 @@ export class WaveManager {
       ...achDef,
       timer: achDef.duration
     };
+    sfx.stopBgm();
     sfx.playGameOver();
   }
 
@@ -435,6 +476,7 @@ export class WaveManager {
           this.triggerEndingAchievement(ACHIEVEMENTS.GAME_OVER);
         } else {
           this.state = 'GAMEOVER';
+          sfx.stopBgm();
           sfx.playGameOver();
         }
         return;
@@ -532,6 +574,7 @@ export class WaveManager {
           this.waveIdx = 0;
           this.sceneManager.setStage(this.stageIdx);
           this.player.evolveTo(this.stageIdx);
+          sfx.setSeasonBgm(this.stageIdx);
           sfx.playEvolve();
 
           const newForm = FOX_FORMS[this.stageIdx];
@@ -558,8 +601,12 @@ export class WaveManager {
         if (this.stateTimer >= 0.8) {
           this.stageCompletedBanner = null;
           this.evolveBanner = null;
-          this.state = 'COMBAT';
-          this.spawnCurrentWave();
+          if (this.stageIdx === 3 && this.hasHerb) {
+            this.startWinterHerbPrompt();
+          } else {
+            this.state = 'COMBAT';
+            this.spawnCurrentWave();
+          }
         }
       }
     }
