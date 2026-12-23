@@ -356,7 +356,7 @@ export class WaveManager {
     sfx.playVictory();
   }
 
-  update(dt, keys, isPaused) {
+  update(dt, keys, isPaused, moveAxis = null) {
     if (isPaused) return;
 
     if (this.state === 'INTRO' || this.state === 'TO_BE_CONTINUED' || this.state === 'GAMEOVER') {
@@ -456,7 +456,7 @@ export class WaveManager {
     if (this.state === 'COMBAT' || this.state === 'EVENT_COMBAT') {
       this.sceneManager.update(dt, 28);
       const hpBefore = this.player.hp;
-      this.player.update(dt, keys, true);
+      this.player.update(dt, keys, true, moveAxis);
       if (this.player.hp < hpBefore) {
         this.totalDamageTaken += Math.round(hpBefore - this.player.hp);
       }

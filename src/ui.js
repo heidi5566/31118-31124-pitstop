@@ -100,7 +100,7 @@ export class UIRenderer {
     ctx.restore();
   }
 
-  drawHUD(ctx, waveManager, player, enemyManager) {
+  drawHUD(ctx, waveManager, player, enemyManager, joystick = null) {
     const st = waveManager.getCurrentStage();
     const form = player.getForm();
     const aliveCount = enemyManager.getActiveCombatCount();
@@ -318,15 +318,19 @@ export class UIRenderer {
     }
 
     // ====================================================
-    // 4. 左下角：進化階級與技能圖鑑狀態欄
+    // 4. 左下角：手機觸控移動搖桿 + 進化階級狀態欄
     // ====================================================
-    const slotBaseX = 24;
+    if (joystick) {
+      this.drawJoystick(ctx, joystick);
+    }
+
+    const slotBaseX = 192;
     const slotBaseY = CANVAS_HEIGHT - 88;
     ctx.fillStyle = 'rgba(13, 19, 26, 0.8)';
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(slotBaseX, slotBaseY, 310, 68, 10);
+    ctx.roundRect(slotBaseX, slotBaseY, 282, 68, 10);
     ctx.fill();
     ctx.stroke();
 
@@ -335,7 +339,7 @@ export class UIRenderer {
     ctx.fillText(`四季進化傳承 ・ 奇遇完成：${waveManager.interactionCount} / 3`, slotBaseX + 12, slotBaseY + 18);
 
     FOX_FORMS.forEach((f, idx) => {
-      const bx = slotBaseX + 12 + idx * 72;
+      const bx = slotBaseX + 12 + idx * 66;
       const by = slotBaseY + 26;
       const unlocked = idx <= player.formIdx;
       const current = idx === player.formIdx;
@@ -344,17 +348,17 @@ export class UIRenderer {
       ctx.strokeStyle = current ? f.skillColor : unlocked ? '#94a3b8' : '#334155';
       ctx.lineWidth = current ? 2 : 1;
       ctx.beginPath();
-      ctx.roundRect(bx, by, 64, 34, 6);
+      ctx.roundRect(bx, by, 60, 34, 6);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = 'center';
       ctx.fillStyle = unlocked ? '#f8fafc' : '#64748b';
       ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
-      ctx.fillText(f.name, bx + 32, by + 16);
+      ctx.fillText(f.name, bx + 30, by + 16);
       ctx.fillStyle = unlocked ? f.skillColor : '#475569';
       ctx.font = '10px "Noto Sans TC", sans-serif';
-      ctx.fillText(f.skillName, bx + 32, by + 29);
+      ctx.fillText(f.skillName, bx + 30, by + 29);
     });
     ctx.textAlign = 'left';
 
@@ -478,6 +482,76 @@ export class UIRenderer {
       CANVAS_HEIGHT - 25
     );
     ctx.textAlign = 'left';
+
+    ctx.restore();
+  }
+
+  /**
+   * 繪製左下角手機觸控虛擬搖桿 (支援上下左右 360 度移動)
+   */
+  drawJoystick(ctx, joystick) {
+    const { cx, cy, outerRadius, knobRadius, knobX, knobY, active } = joystick;
+
+    ctx.save();
+
+    // 外圈底盤
+    const baseGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, outerRadius);
+    baseGrad.addColorStop(0, active ? 'rgba(30, 41, 59, 0.85)' : 'rgba(13, 19, 26, 0.74)');
+    baseGrad.addColorStop(1, active ? 'rgba(15, 23, 42, 0.92)' : 'rgba(13, 19, 26, 0.84)');
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 外圈金青邊框
+    ctx.lineWidth = active ? 2.6 : 1.8;
+    ctx.strokeStyle = active ? '#38bdf8' : 'rgba(212, 175, 55, 0.65)';
+    ctx.stroke();
+
+    // 內虛線軌道圈
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerRadius * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 上下左右方向提示箭頭
+    ctx.fillStyle = active ? 'rgba(125, 211, 252, 0.85)' : 'rgba(203, 213, 225, 0.45)';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('▲', cx, cy - outerRadius + 11);
+    ctx.fillText('▼', cx, cy + outerRadius - 11);
+    ctx.fillText('◀', cx - outerRadius + 11, cy);
+    ctx.fillText('▶', cx + outerRadius - 11, cy);
+    ctx.textBaseline = 'alphabetic';
+
+    // 搖桿推動圓鈕 (Knob)
+    const knobGrad = ctx.createRadialGradient(knobX - 5, knobY - 5, 3, knobX, knobY, knobRadius);
+    if (active) {
+      knobGrad.addColorStop(0, '#bae6fd');
+      knobGrad.addColorStop(0.55, '#38bdf8');
+      knobGrad.addColorStop(1, '#0284c7');
+    } else {
+      knobGrad.addColorStop(0, '#fef08a');
+      knobGrad.addColorStop(0.55, '#eab308');
+      knobGrad.addColorStop(1, '#a16207');
+    }
+    ctx.fillStyle = knobGrad;
+    ctx.beginPath();
+    ctx.arc(knobX, knobY, knobRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = active ? '#e0f2fe' : '#fef9c3';
+    ctx.stroke();
+
+    // 搖桿下方說明字
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+    ctx.fillText('觸控移動搖桿', cx, cy + outerRadius + 16);
 
     ctx.restore();
   }
@@ -828,12 +902,12 @@ export class UIRenderer {
     ctx.fillText('🎮 操作與互動方式', leftX, secY);
 
     const controls = [
-      '• W / A / S / D（或方向鍵）：2.5D 步道自由走位',
-      '• J 鍵：靈狐普攻（朝右發動連擊與靈彈）',
-      '• K 鍵：季節專屬技能（水 / 雪 / 冰錐 / 光攻擊）',
-      '• Space：跳躍（可閃過地面黏液，進化解鎖多段跳）',
-      '• L / Shift：壓低身軀疾閃（閃避敵人法球與撲擊）',
-      '• 滑鼠點擊：觸發季節 NPC 對話選項與抉擇'
+      '• 左下角觸控搖桿 / WASD：上下左右自由移動（支援手機觸控）',
+      '• J 鍵（或右側普攻鈕）：靈狐普攻（朝右發動連擊與靈彈）',
+      '• K 鍵（或右側技能鈕）：季節專屬技能（水 / 雪 / 冰錐 / 光）',
+      '• Space（或跳躍鈕）：跳躍（閃過黏液，進化解鎖多段跳）',
+      '• L / Shift（或閃避鈕）：壓低身軀疾閃（閃避攻擊）',
+      '• 滑鼠 / 觸控點擊：觸發季節 NPC 對話選項與抉擇'
     ];
     ctx.font = '13.5px "Noto Sans TC", sans-serif';
     controls.forEach((line, i) => {

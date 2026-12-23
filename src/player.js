@@ -104,9 +104,9 @@ export class Player {
   }
 
   /**
-   * 觸發壓低身體閃避衝刺 (L / Shift)
+   * 觸發壓低身體閃避衝刺 (L / Shift / 觸控閃避鈕)
    */
-  tryDash(keys) {
+  tryDash(keys, moveAxis = null) {
     if (this.dashCooldown > 0 || this.dashTimer > 0) return false;
     let dx = 0;
     let dy = 0;
@@ -114,6 +114,10 @@ export class Player {
     if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
     if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+    if (dx === 0 && dy === 0 && moveAxis && (moveAxis.dx !== 0 || moveAxis.dy !== 0)) {
+      dx = moveAxis.dx;
+      dy = moveAxis.dy;
+    }
     if (dx === 0 && dy === 0) dx = 1;
 
     const len = Math.hypot(dx, dy) || 1;
@@ -127,9 +131,9 @@ export class Player {
   }
 
   /**
-   * 正常戰鬥狀態下的玩家控制更新
+   * 正常戰鬥狀態下的玩家控制更新 (同時支援鍵盤 WASD/方向鍵 與 手機觸控搖桿)
    */
-  update(dt, keys, allowControl = true) {
+  update(dt, keys, allowControl = true, moveAxis = null) {
     const form = this.getForm();
     this.animTimer += dt;
 
@@ -194,11 +198,16 @@ export class Player {
       if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
       if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
       if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+      if (moveAxis && (moveAxis.dx !== 0 || moveAxis.dy !== 0)) {
+        mx += moveAxis.dx;
+        my += moveAxis.dy;
+      }
 
       if (mx !== 0 || my !== 0) {
         const len = Math.hypot(mx, my);
-        mx /= len;
-        my /= len;
+        const speedScale = Math.min(1, len / 0.75);
+        mx = (mx / len) * speedScale;
+        my = (my / len) * speedScale;
         const slowFactor = this.slowTimer > 0 ? 0.55 : 1.0;
         this.x += mx * form.speedX * slowFactor * dt;
         this.y += my * form.speedY * slowFactor * dt;
